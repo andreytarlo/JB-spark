@@ -18,6 +18,32 @@ the wipe-side counterpart that touches both stores.
 """
 from __future__ import annotations
 
+import psycopg2
+
 
 def migrate(pg_kwargs: dict) -> None:
-    raise NotImplementedError("Stage 3: implement migrate — see stages/03-etl-analyst-store/")
+    with psycopg2.connect(**pg_kwargs) as conn, conn.cursor() as cur:
+        # Track which files have already been processed (incrementality guard)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS processed_files (
+                filename     TEXT        PRIMARY KEY,
+                status       TEXT        NOT NULL,
+                processed_at TIMESTAMP   NOT NULL DEFAULT now()
+            )
+        """)
+
+        # Analyst store: pre-aggregated revenue per (date, hour)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS hourly_revenue (
+                trip_date  DATE     NOT NULL,
+                hour       SMALLINT NOT NULL,
+                revenue    NUMERIC  NOT NULL,
+                PRIMARY KEY (trip_date, hour)
+            )
+        """)
+
+        # Index for fast point-lookup by total_revenue(d, h)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_hourly_revenue_lookup
+            ON hourly_revenue (trip_date, hour)
+        """)

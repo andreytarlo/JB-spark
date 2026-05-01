@@ -11,10 +11,34 @@ env vars via fixtures.
 """
 from __future__ import annotations
 
+import psycopg2
+import redis as redis_lib
+
+from pipeline import config
+
 
 def total_revenue(d: str, h: int) -> float:
-    raise NotImplementedError("Stage 3: implement total_revenue — see stages/03-etl-analyst-store/")
+    """Return total revenue for hour `h` of day `d` (YYYY-MM-DD).
+
+    Reads from Postgres hourly_revenue via a primary-key point-lookup.
+    Budget: ≤ 1 second.
+    """
+    pg = config.postgres_kwargs()
+    with psycopg2.connect(**pg) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT revenue FROM hourly_revenue WHERE trip_date = %s AND hour = %s",
+            (d, h),
+        )
+        row = cur.fetchone()
+    return float(row[0]) if row else 0.0
 
 
 def avg_revenue(h: int) -> float:
-    raise NotImplementedError("Stage 4: implement avg_revenue — see stages/04-backend-serving/")
+    """Return average hourly revenue for hour-of-day `h` across all history.
+
+    Reads a pre-computed value from Redis — set by run_etl after every batch.
+    Budget: ≤ 50 ms.
+    """
+    r = redis_lib.Redis(**config.redis_kwargs())
+    val = r.hget("avg_revenue", f"hour:{h}")
+    return float(val) if val is not None else 0.0
